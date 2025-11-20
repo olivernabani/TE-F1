@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TE-F1 V9.1 FINAL OLI</title>
+    <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --body-color: #cfcfcf;
+            --dark-btn: #1a1a1a;
+            --btn-shadow: 0 4px 0 #111, 0 6px 10px rgba(0,0,0,0.5);
+            --btn-active: 0 2px 0 #111, 0 2px 2px rgba(0,0,0,0.5);
+            
+            /* Colores */
+            --lcd-bg: #050605; 
+            /* Ajustado: Un gris oscuro ligeramente visible para el modo 'apagado' */
+            --lcd-ghost: #222822; 
+            --lcd-amber: #ffb000; 
+            --accent: #ff3300;
+            --telemetry-bg: #000;
+        }
+
+        body {
+            background-color: #111;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            font-family: sans-serif;
+            user-select: none;
+            overflow: hidden;
+        }
+
+        /* MODAL */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9); z-index: 9999;
+            display: none; justify-content: center; align-items: center;
+        }
+        .modal-box {
+            background: #222; border: 1px solid var(--accent); color: #ddd;
+            width: 300px; padding: 25px; border-radius: 4px;
+            font-family: 'VT323', monospace;
+        }
+        .close-btn {
+            background: var(--accent); color: #000; border: none; width: 100%; 
+            padding: 10px; margin-top: 20px; cursor: pointer; font-weight: bold;
+        }
+
+        /* CHASSIS */
+        .chassis {
+            background-color: var(--body-color);
+            width: 480px;
+            padding: 25px;
+            border-radius: 6px;
+            box-shadow: 0 50px 120px rgba(0,0,0,0.8);
+            display: flex; flex-direction: column; gap: 15px;
+            position: relative;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+        }
+
+        /* DISPLAY HIBRIDO */
+        .display-unit { height: 95px; width: 100%; }
+        
+        .screen-frame {
+            width: 100%; background: #000; border-radius: 4px; padding: 6px;
+            box-shadow: inset 0 1px 5px rgba(255,255,255,0.1);
+        }
+        
+        .lcd-screen {
+            background: var(--lcd-bg); height: 100%; border-radius: 2px;
+            font-family: 'VT323', monospace; padding: 4px 12px;
+            display: flex; justify-content: space-between; 
+            color: var(--lcd-amber); position: relative; overflow: hidden;
+            text-shadow: 0 0 4px rgba(255, 176, 0, 0.3);
+        }
+        
+        .lcd-screen::after {
+            content: " "; position: absolute; top:0; left:0; width:100%; height:100%;
+            background: repeating-linear-gradient(0deg, transparent 0px, transparent 2px, rgba(0,0,0,0.2) 3px);
+            pointer-events: none;
+        }
+
+        .lcd-left { flex: 1.5; display: flex; flex-direction: column; justify-content: space-between; }
+        .lcd-row-top { display: flex; justify-content: space-between; font-size: 16px; opacity: 0.7; }
+        .lcd-main { font-size: 48px; line-height: 1; margin-top: 5px; white-space: pre; }
+        .lcd-row-bot { display: flex; gap: 15px; font-size: 14px; opacity: 0.6; }
+
+        .lcd-right {
+            flex: 1; border-left: 1px solid #222; padding-left: 10px;
+            display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(2, 1fr);
+            gap: 4px; align-items: center; justify-items: center;
+            /* Color base fantasma para todo el contenedor */
+            color: var(--lcd-ghost);
+        }
+
+        .icon-box { width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
+        
+        /* ESTILO ICONOS */
+        .dash-svg {
+            /* Usamos currentColor para que hereden el color Ghost o el Amber */
+            fill: currentColor; 
+            transition: all 0.05s; 
+            max-width: 24px; max-height: 24px;
+        }
+        
+        /* Algunos iconos son de linea (stroke) y otros de relleno (fill). Ajustamos aqui */
+        .stroke-icon { fill: none; stroke: currentColor; stroke-width: 2; }
+        .fill-icon { fill: currentColor; stroke: none; }
+
+        /* ESTADO ACTIVO */
+        .active {
+            color: var(--lcd-amber) !important;
+            filter: drop-shadow(0 0 6px var(--lcd-amber));
+        }
+        
+        .dash-text { 
+            color: currentColor; 
+            transition: all 0.05s; 
+        }
+
+
+        /* TELEMETRY */
+        .telemetry-wrapper {
+            background: var(--telemetry-bg); border: 2px solid #333;
+            border-radius: 4px; height: 80px; width: 100%;
+            position: relative; overflow: hidden;
+        }
+        canvas { display: block; width: 100%; height: 100%; }
+        .telemetry-label {
+            position: absolute; top: 5px; right: 5px; color: #444; font-size: 9px; font-weight: 900;
+        }
+
+        /* CONTROLS */
+        .controls-mid { display: flex; justify-content: space-between; align-items: flex-end; }
+        .knob-unit { font-size: 10px; font-weight: 900; color: #555; text-align: center; letter-spacing: 1px;}
+        
+        /* SLIDER REDONDO CENTRADO */
+        input[type=range] { 
+            -webkit-appearance: none; 
+            width: 140px; 
+            height: 4px; 
+            background: #333; 
+            border-radius: 2px; 
+            border: none;
+            margin-top: 10px;
+            outline: none;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; 
+            width: 18px; height: 18px; 
+            border-radius: 50%; 
+            background: var(--accent); 
+            border: 2px solid #111; 
+            cursor: pointer;
+            box-shadow: 0 0 5px rgba(0,0,0,0.5);
+            /* Ajuste fino vertical: -7px era mucho, -6px centra mejor con track de 4px */
+            margin-top: -6px; 
+        }
+
+        /* GRID */
+        .deck { display: flex; gap: 15px; min-height: 280px; }
+        .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; flex: 3; }
+        
+        .pad {
+            background: #bbb; border-radius: 3px;
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.3), inset 1px 1px 0 rgba(255,255,255,0.5);
+            padding: 3px; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
+            gap: 2px; cursor: pointer;
+            aspect-ratio: 1 / 1;
+        }
+        .pad.active-beat { background: #fff; border: 2px solid var(--accent); padding: 1px; }
+        .pad.demo-mode:hover { border: 2px solid var(--lcd-amber); background: #dcdcdc; }
+
+        .cell {
+            background: #444; border-radius: 1px; display: flex; justify-content: center; align-items: center;
+        }
+        .cell.on { background: var(--accent); box-shadow: 0 0 5px var(--accent); }
+        .cell::after { content: attr(data-l); font-size: 6px; color: rgba(255,255,255,0.3); font-weight: bold; }
+        .cell.on::after { color: #fff; }
+
+        /* BUTTONS */
+        .right-panel { flex: 1; display: flex; flex-direction: column; gap: 8px; justify-content: flex-end; }
+        .btn-group { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+        .silk { font-size: 9px; font-weight: 900; color: #666; }
+        .phys-btn {
+            width: 100%; height: 40px; background: var(--dark-btn);
+            border: none; border-radius: 3px; box-shadow: var(--btn-shadow);
+            position: relative; cursor: pointer;
+        }
+        .phys-btn:active { transform: translateY(4px); box-shadow: var(--btn-active); }
+        .phys-btn.red-btn { background: #cc0000; } 
+        .phys-btn.red-btn:active { background: #990000; }
+        
+        .led {
+            position: absolute; top: 5px; right: 5px; width: 5px; height: 5px;
+            border-radius: 50%; background: #111; box-shadow: inset 1px 1px 1px #000;
+        }
+        .led.on-green { background: #3f0; box-shadow: 0 0 5px #3f0; }
+        .led.on-red { background: #f00; box-shadow: 0 0 5px #f00; }
+        .led.on-orange { background: #fa0; box-shadow: 0 0 5px #fa0; }
+        
+        .branding { position: absolute; bottom: 8px; left: 25px; font-size: 9px; color: #888; font-weight: 900; letter-spacing: 1px; }
+    </style>
+</head>
+<body>
+
+<div class="modal-overlay" id="guide-modal">
+    <div class="modal-box">
+        <div style="color:var(--accent); border-bottom:1px solid #555; margin-bottom:10px; font-size:20px;">MANUAL V9.1</div>
+        <ul>
+            <li>Línea Verde = Throttle</li>
+            <li>Línea Roja = Brake</li>
+            <li>Grid = 16 Pasos</li>
+            <li>Brake = Stop FX</li>
+        </ul>
+        <button class="close-btn" id="close-guide">OK</button>
+    </div>
+</div>
+
+<div class="chassis">
+    
+    <div class="display-unit">
+        <div class="screen-frame">
+            <div class="lcd-screen">
+                <div class="lcd-left">
+                    <div class="lcd-row-top">
+                        <span id="lap-txt">LAP 01</span>
+                        <span id="status-txt">ON GRID</span>
+                    </div>
+                    <div class="lcd-main" id="main-disp">SYSTEM OK</div>
+                    <div class="lcd-row-bot">
+                        <span>MAP:<span id="bpm-disp">128</span></span>
+                        <span>ERS:ON</span>
+                    </div>
+                </div>
+                <div class="lcd-right">
+                    
+                    <div class="icon-box" title="Kick">
+                        <svg viewBox="0 0 24 24" class="dash-svg stroke-icon" id="i-kick"><circle cx="12" cy="12" r="9"/></svg>
+                    </div>
+                    
+                    <div class="icon-box" title="Snare">
+                        <svg viewBox="0 0 24 24" class="dash-svg fill-icon" id="i-snare"><path d="M4,12H7V15H4M6,4H18A2,2 0 0,1 20,6V18A2,2 0 0,1 18,20H6A2,2 0 0,1 4,18V6A2,2 0 0,1 6,4"/></svg>
+                    </div>
+                    
+                    <div class="icon-box" title="Clap (DRS)">
+                         <div style="font-family:'VT323'; font-size:20px; line-height:1;" class="dash-text" id="i-clap">DRS</div>
+                    </div>
+                    
+                    <div class="icon-box" title="Flag">
+                         <svg viewBox="0 0 24 24" class="dash-svg fill-icon" id="i-flag"><path d="M14.4,6L14,4H5V21H7V14H12.6L13,16H20V6H14.4"/></svg>
+                    </div>
+
+                    <div class="icon-box" title="Toms">
+                        <svg viewBox="0 0 24 10" class="dash-svg stroke-icon" id="i-tom"><rect width="22" height="8" x="1" y="1" rx="2"/></svg>
+                    </div>
+                    
+                    <div class="icon-box" title="RPM">
+                        <div class="dash-text" id="i-rpm" style="display:flex; gap:2px; align-items:end; height:14px; width:14px;">
+                            <div style="width:3px; height:6px; background:currentColor;"></div>
+                            <div style="width:3px; height:10px; background:currentColor;"></div>
+                            <div style="width:3px; height:14px; background:currentColor;"></div>
+                        </div>
+                    </div>
+                    
+                    <div class="icon-box" title="Crash (SC)">
+                         <div style="font-family:sans-serif; font-weight:900; font-size:12px; border:2px solid currentColor; padding:0 2px; border-radius:3px;" class="dash-text" id="i-crash">SC</div>
+                    </div>
+                    
+                    <div class="icon-box" title="Blip">
+                        <svg viewBox="0 0 24 24" class="dash-svg fill-icon" id="i-blip"><path d="M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,4A8,8 0 0,1 20,12A8,8 0 0,1 12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4"/></svg>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="telemetry-wrapper">
+        <canvas id="telemetryCanvas"></canvas>
+        <div class="telemetry-label">LIVE DATA</div>
+    </div>
+
+    <div class="controls-mid">
+        <div class="knob-unit" style="display:flex; gap:10px;">
+            <div><div style="margin-bottom:3px;">GUIDE</div><button class="phys-btn" style="width:35px; height:25px;" id="btn-guide"></button></div>
+            <div><div style="margin-bottom:3px;">BOX</div><button class="phys-btn" style="width:35px; height:25px;" id="btn-box"></button></div>
+        </div>
+        <div class="knob-unit">
+            <div>ENGINE MAP (BPM)</div>
+            <input type="range" id="bpm-slide" min="60" max="180" value="128">
+        </div>
+    </div>
+
+    <div class="deck">
+        <div class="grid" id="grid"></div>
+        <div class="right-panel">
+            <div class="btn-group"><span class="silk">BRAKE</span><button class="phys-btn red-btn" id="btn-brake"></button></div>
+            <div class="btn-group"><span class="silk">DNF/CLR</span><button class="phys-btn" id="btn-clear"><div class="led" id="led-clr"></div></button></div>
+            <div class="btn-group"><span class="silk">GP MODE</span><button class="phys-btn" id="btn-demo"><div class="led" id="led-demo"></div></button></div>
+            <div class="btn-group"><span class="silk">START</span><button class="phys-btn" style="height:55px;" id="btn-play"><div class="led" id="led-play"></div></button></div>
+        </div>
+    </div>
+
+    <div class="branding">TE-F1 v1 // by OLI</div>
+</div>
+
+<script>
+window.addEventListener('DOMContentLoaded', () => {
+    
+    // --- STATE ---
+    let isPlaying = false;
+    let isDemo = false;
+    let step = 0;
+    let nextTime = 0;
+    let bpm = 128;
+    let timerId = null;
+    let bar = 1;
+    let gearVal = 1;
+    let dispTimer = null;
+    
+    // Telemetry Vars
+    let throttleVal = 0;
+    let brakeVal = 0;
+    const histSize = 300;
+    const thHist = new Array(histSize).fill(0);
+    const brHist = new Array(histSize).fill(0);
+
+    // Pattern
+    let pattern = Array(16).fill().map(()=>Array(9).fill(false));
+    const labels = ["K","S","CP","CH","OH","TL","TH","CR","BL"];
+
+    // --- CIRCUITS ---
+    const circuits = [
+        {n:"BAHRAIN", b:128, d:[[0,8],[4,12],[],[2,6,10,14],[10],[],[15],[],[0]]},
+        {n:"SUZUKA",  b:140, d:[[0,7,12],[4,12],[],[0,3,6,9,12,15],[],[],[14],[],[8]]},
+        {n:"MONACO",  b:115, d:[[0,4,8,12],[4,12],[],[2,6,10,14],[10],[],[],[],[]]},
+        {n:"SPA",     b:130, d:[[0,10],[4,14],[],[0,4,8,12],[],[2,7],[11],[],[]]},
+        {n:"MONZA",   b:136, d:[[0,7,10],[4,12,15],[],[0,2,4,6,8,10,12,14],[],[],[],[0],[]]},
+        {n:"SILVERST",b:132, d:[[0,8],[4,12],[],[2,6,10,14],[0],[3,11],[15],[],[4,12]]},
+        {n:"MIAMI",   b:128, d:[[0,4,8,12],[14],[],[2,6,10,14],[0,8],[4],[12],[],[7]]},
+        {n:"CANADA",  b:122, d:[[0,5,9],[4,12],[],[0,1,2,4,5,6,8,9,10,12],[],[],[],[],[3]]},
+        {n:"ABU DHAB",b:125, d:[[0,4,8,12],[],[],[2,6,10,14],[10],[3,9],[15],[],[0]]}
+    ];
+
+    // --- AUDIO ENGINE ---
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    let ctx, master;
+
+    function initAudio() {
+        if (!ctx) {
+            ctx = new AudioContext();
+            master = ctx.createGain();
+            master.gain.value = 0.4;
+            master.connect(ctx.destination);
+        }
+        if (ctx.state === 'suspended') ctx.resume();
+    }
+
+    function stopOsc(node, time) {
+        try { node.stop(time); setTimeout(()=>{try{node.disconnect()}catch(e){}}, (time-ctx.currentTime)*1000+200); } catch(e){}
+    }
+
+    const synth = {
+        0: (t) => { const o=ctx.createOscillator(),g=ctx.createGain(); o.frequency.setValueAtTime(150,t); o.frequency.exponentialRampToValueAtTime(0.01,t+0.4); g.gain.setValueAtTime(1,t); g.gain.exponentialRampToValueAtTime(0.01,t+0.4); o.connect(g); g.connect(master); o.start(t); stopOsc(o,t+0.4); },
+        1: (t) => { const o=ctx.createOscillator(),g=ctx.createGain(); o.type='triangle'; o.frequency.setValueAtTime(200,t); g.gain.setValueAtTime(0.5,t); g.gain.exponentialRampToValueAtTime(0.01,t+0.2); o.connect(g); g.connect(master); o.start(t); stopOsc(o,t+0.2); const b=ctx.createBuffer(1,ctx.sampleRate*0.3,ctx.sampleRate),d=b.getChannelData(0); for(let i=0;i<b.length;i++)d[i]=Math.random()*2-1; const n=ctx.createBufferSource(); n.buffer=b; const f=ctx.createBiquadFilter(); f.type='highpass'; f.frequency.value=1000; const ng=ctx.createGain(); ng.gain.setValueAtTime(0.6,t); ng.gain.exponentialRampToValueAtTime(0.01,t+0.2); n.connect(f); f.connect(ng); ng.connect(master); n.start(t); },
+        2: (t) => { const b=ctx.createBuffer(1,ctx.sampleRate*0.2,ctx.sampleRate),d=b.getChannelData(0); for(let i=0;i<b.length;i++)d[i]=Math.random()*2-1; const n=ctx.createBufferSource(); n.buffer=b; const f=ctx.createBiquadFilter(); f.type='bandpass'; f.frequency.value=1500; const g=ctx.createGain(); g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.7,t+0.01); g.gain.exponentialRampToValueAtTime(0.01,t+0.15); n.connect(f); f.connect(g); g.connect(master); n.start(t); },
+        3: (t) => { const b=ctx.createBuffer(1,ctx.sampleRate*0.1,ctx.sampleRate),d=b.getChannelData(0); for(let i=0;i<b.length;i++)d[i]=Math.random()*2-1; const n=ctx.createBufferSource(); n.buffer=b; const f=ctx.createBiquadFilter(); f.type='highpass'; f.frequency.value=7000; const g=ctx.createGain(); g.gain.setValueAtTime(0.5,t); g.gain.exponentialRampToValueAtTime(0.01,t+0.05); n.connect(f); f.connect(g); g.connect(master); n.start(t); },
+        4: (t) => { const b=ctx.createBuffer(1,ctx.sampleRate*0.6,ctx.sampleRate),d=b.getChannelData(0); for(let i=0;i<b.length;i++)d[i]=Math.random()*2-1; const n=ctx.createBufferSource(); n.buffer=b; const f=ctx.createBiquadFilter(); f.type='highpass'; f.frequency.value=7000; const g=ctx.createGain(); g.gain.setValueAtTime(0.5,t); g.gain.exponentialRampToValueAtTime(0.01,t+0.4); n.connect(f); f.connect(g); g.connect(master); n.start(t); },
+        5: (t) => { const o=ctx.createOscillator(),g=ctx.createGain(); o.frequency.setValueAtTime(100,t); o.frequency.exponentialRampToValueAtTime(50,t+0.3); g.gain.setValueAtTime(0.7,t); g.gain.exponentialRampToValueAtTime(0.01,t+0.3); o.connect(g); g.connect(master); o.start(t); stopOsc(o,t+0.3); },
+        6: (t) => { const o=ctx.createOscillator(),g=ctx.createGain(); o.frequency.setValueAtTime(200,t); o.frequency.exponentialRampToValueAtTime(100,t+0.2); g.gain.setValueAtTime(0.6,t); g.gain.exponentialRampToValueAtTime(0.01,t+0.2); o.connect(g); g.connect(master); o.start(t); stopOsc(o,t+0.2); },
+        7: (t) => { const b=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate),d=b.getChannelData(0); for(let i=0;i<b.length;i++)d[i]=Math.random()*2-1; const n=ctx.createBufferSource(); n.buffer=b; const f=ctx.createBiquadFilter(); f.type='highpass'; f.frequency.value=3000; const g=ctx.createGain(); g.gain.setValueAtTime(0.5,t); g.gain.exponentialRampToValueAtTime(0.01,t+1.5); n.connect(f); f.connect(g); g.connect(master); n.start(t); },
+        8: (t) => { const o=ctx.createOscillator(),g=ctx.createGain(); o.type='square'; o.frequency.setValueAtTime(800,t); o.frequency.linearRampToValueAtTime(200,t+0.1); g.gain.setValueAtTime(0.2,t); g.gain.linearRampToValueAtTime(0,t+0.1); o.connect(g); g.connect(master); o.start(t); stopOsc(o,t+0.1); }
+    };
+
+    function playBrakeFX() {
+        const o=ctx.createOscillator(),g=ctx.createGain();
+        o.frequency.setValueAtTime(600, ctx.currentTime); o.frequency.exponentialRampToValueAtTime(10, ctx.currentTime+0.8);
+        g.gain.setValueAtTime(0.6, ctx.currentTime); g.gain.linearRampToValueAtTime(0, ctx.currentTime+0.8);
+        o.connect(g); g.connect(master); o.start(); stopOsc(o, ctx.currentTime+0.9);
+    }
+
+    // --- TELEMETRY ---
+    const canvas = document.getElementById('telemetryCanvas');
+    let ctxC = canvas.getContext('2d');
+    let canvasWidth = 300, canvasHeight = 80;
+
+    function resize() {
+        canvasWidth = canvas.parentElement.clientWidth; canvasHeight = canvas.parentElement.clientHeight;
+        canvas.width = canvasWidth; canvas.height = canvasHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    function drawTelemetry() {
+        throttleVal *= 0.94; brakeVal *= 0.92;
+        thHist.push(throttleVal); thHist.shift();
+        brHist.push(brakeVal); brHist.shift();
+
+        ctxC.clearRect(0, 0, canvasWidth, canvasHeight);
+        
+        // Grid
+        ctxC.strokeStyle = '#1a1a1a'; ctxC.lineWidth = 1; ctxC.beginPath();
+        for(let i=0; i<canvasWidth; i+=40) { ctxC.moveTo(i,0); ctxC.lineTo(i,canvasHeight); }
+        ctxC.stroke();
+
+        // Throttle
+        ctxC.strokeStyle = '#00ff00'; ctxC.lineWidth = 2; ctxC.beginPath();
+        for(let i=0; i<histSize; i++) {
+            const x = (i/(histSize-1)) * canvasWidth;
+            const y = canvasHeight - (thHist[i] * (canvasHeight-10));
+            if(i===0) ctxC.moveTo(x,y); else ctxC.lineTo(x,y);
+        }
+        ctxC.stroke();
+
+        // Brake
+        ctxC.strokeStyle = '#ff0000'; ctxC.beginPath();
+        for(let i=0; i<histSize; i++) {
+            const x = (i/(histSize-1)) * canvasWidth;
+            const y = canvasHeight - (brHist[i] * (canvasHeight-10));
+            if(i===0) ctxC.moveTo(x,y); else ctxC.lineTo(x,y);
+        }
+        ctxC.stroke();
+
+        // Gear
+        ctxC.font = "bold 16px monospace"; ctxC.fillStyle = "#00ffcc";
+        ctxC.fillText(`GEAR: ${isPlaying ? gearVal : 'N'}`, 10, 20);
+
+        requestAnimationFrame(drawTelemetry);
+    }
+    drawTelemetry();
+
+    function triggerTelemetry(idx) {
+        if(idx===0 || idx===5 || idx===6) throttleVal = Math.min(throttleVal+0.6, 1.0);
+        else {
+            const v = (idx===3||idx===4) ? 0.3 : 0.8;
+            brakeVal = Math.min(brakeVal+v, 1.0);
+        }
+    }
+
+    // --- ICON LOGIC ---
+    const iconMap = { 0:'i-kick', 1:'i-snare', 2:'i-clap', 3:'i-rpm', 4:'i-rpm', 5:'i-tom', 6:'i-tom', 7:'i-crash', 8:'i-blip' };
+
+    function flashIcon(idx) {
+        if(iconMap[idx]) {
+            const el = document.getElementById(iconMap[idx]);
+            if(el) {
+                el.classList.add('active');
+                setTimeout(()=>el.classList.remove('active'), 100);
+            }
+        }
+    }
+
+    function triggerFlag() {
+        const el = document.getElementById('i-flag');
+        el.classList.add('active'); setTimeout(()=>el.classList.remove('active'), 400);
+    }
+
+    // --- UI LOGIC ---
+    function screen(txt, temp=false) {
+        const el = document.getElementById('main-disp');
+        if(!el) return;
+        el.innerText = txt.substring(0,9).padEnd(9," ");
+        if(temp) {
+            if(dispTimer) clearTimeout(dispTimer);
+            dispTimer = setTimeout(restoreDisp, 1500);
+        }
+    }
+
+    function restoreDisp() {
+        if(isDemo) screen("SLCT TRCK");
+        else if(isPlaying) screen("RACING");
+        else {
+            const st = document.getElementById('status-txt').innerText;
+            if(st === "ON GRID") screen("SYSTEM OK");
+            else screen("PIT LANE");
+        }
+    }
+
+    const gridEl = document.getElementById('grid');
+
+    function renderGrid() {
+        gridEl.innerHTML = '';
+        for(let i=0; i<16; i++) {
+            const pad = document.createElement('div');
+            pad.className = 'pad';
+            if(isDemo) {
+                pad.classList.add('demo-mode');
+                pad.onmouseenter = () => { if(isDemo) screen(circuits[Math.min(i, circuits.length-1)].n); }
+                pad.onmouseleave = () => { if(isDemo) screen("SLCT TRCK"); }
+            }
+            pad.id = `pad-${i}`;
+            
+            pad.onclick = () => { if(isDemo && i < circuits.length) loadGP(i); };
+
+            for(let j=0; j<9; j++) {
+                const c = document.createElement('div'); c.className = 'cell';
+                c.dataset.l = labels[j];
+                if(pattern[i][j]) c.classList.add('on');
+                
+                c.onmousedown = (e) => {
+                    if(isDemo) return; e.stopPropagation();
+                    pattern[i][j] = !pattern[i][j];
+                    c.classList.toggle('on');
+                    if(pattern[i][j]) {
+                        initAudio(); synth[j](ctx.currentTime); 
+                        triggerTelemetry(j); flashIcon(j);
+                    }
+                };
+                pad.appendChild(c);
+            }
+            gridEl.appendChild(pad);
+        }
+    }
+
+    function loadGP(idx) {
+        const c = circuits[idx];
+        if(!c) return;
+        screen(c.n, true);
+        bpm = c.b;
+        document.getElementById('bpm-slide').value = bpm;
+        document.getElementById('bpm-disp').innerText = bpm;
+        
+        pattern = Array(16).fill().map(()=>Array(9).fill(false));
+        for(let k=0; k<9; k++) { if(c.d[k]) c.d[k].forEach(s => pattern[s][k] = true); }
+        
+        isDemo = false;
+        document.getElementById('led-demo').classList.remove('on-orange');
+        renderGrid();
+        if(!isPlaying) togglePlay();
+    }
+
+    function schedule() {
+        while(nextTime < ctx.currentTime + 0.1) {
+            runStep(step, nextTime);
+            step = (step + 1) % 16;
+            nextTime += (60/bpm)/4;
+        }
+        timerId = setTimeout(schedule, 25);
+    }
+
+    function runStep(s, t) {
+        if(s===0) {
+            bar++;
+            document.getElementById('lap-txt').innerText = `LAP ${String(bar).padStart(2,'0')}`;
+            gearVal = (Math.floor(bar/2)%8)+1;
+        }
+        if(s===15) triggerFlag();
+
+        for(let i=0; i<9; i++) {
+            if(pattern[s][i]) {
+                synth[i](t);
+                setTimeout(()=>{ triggerTelemetry(i); flashIcon(i); }, 0);
+            }
+        }
+        requestAnimationFrame(() => {
+            const prev = (s+15)%16;
+            const pOld = document.getElementById(`pad-${prev}`);
+            const pNew = document.getElementById(`pad-${s}`);
+            if(pOld) pOld.classList.remove('active-beat');
+            if(pNew) pNew.classList.add('active-beat');
+        });
+    }
+
+    function togglePlay() {
+        initAudio();
+        const led = document.getElementById('led-play');
+        if(isPlaying) {
+            isPlaying = false; clearTimeout(timerId);
+            if(led) led.classList.remove('on-green');
+            document.getElementById('status-txt').innerText = "PIT LANE";
+            screen("PIT ENTRY", true);
+        } else {
+            isPlaying = true; step=0; nextTime = ctx.currentTime; schedule();
+            if(led) led.classList.add('on-green');
+            document.getElementById('status-txt').innerText = "RACE";
+            screen("GO GO GO", true);
+        }
+    }
+
+    // --- LISTENERS ---
+    document.getElementById('btn-play').onclick = togglePlay;
+    document.getElementById('btn-clear').onclick = () => {
+        const l = document.getElementById('led-clr');
+        l.classList.add('on-red'); setTimeout(()=>l.classList.remove('on-red'), 200);
+        pattern = Array(16).fill().map(()=>Array(9).fill(false));
+        renderGrid(); screen("DNF (CLR)", true);
+    };
+    document.getElementById('btn-demo').onclick = () => {
+        isDemo = !isDemo;
+        const l = document.getElementById('led-demo');
+        if(isDemo) {
+            if(isPlaying) togglePlay();
+            l.classList.add('on-orange'); screen("SLCT TRCK"); document.getElementById('status-txt').innerText = "GP MODE"; renderGrid();
+        } else {
+            l.classList.remove('on-orange'); screen("ABORT", true); renderGrid();
+        }
+    };
+    document.getElementById('btn-brake').onclick = () => {
+        if(isPlaying) {
+            isPlaying = false; clearTimeout(timerId); playBrakeFX();
+            document.getElementById('led-play').classList.remove('on-green');
+            document.getElementById('status-txt').innerText = "RED FLAG";
+            screen("HARD STOP", true);
+        }
+    };
+    document.getElementById('bpm-slide').oninput = (e) => {
+        bpm = parseInt(e.target.value);
+        document.getElementById('bpm-disp').innerText = bpm;
+    };
+    document.getElementById('btn-box').onclick = () => {
+        if(isPlaying) togglePlay();
+        step=0; bar=1; gearVal=1;
+        document.getElementById('lap-txt').innerText = "LAP 01";
+        document.getElementById('status-txt').innerText = "ON GRID";
+        screen("BOX BOX", true);
+    };
+
+    const m = document.getElementById('guide-modal');
+    document.getElementById('btn-guide').onclick = () => m.style.display = 'flex';
+    document.getElementById('close-guide').onclick = () => m.style.display = 'none';
+
+    renderGrid();
+    screen("ON GRID");
+});
+</script>
+</body>
+</html>
